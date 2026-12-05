@@ -24,6 +24,7 @@ import type {
   CreateConversationResponse,
   Message,
   MessageFile,
+  MessageToolStep,
   StreamAssistantStatus
 } from '../types/chat'
 import {
@@ -329,6 +330,10 @@ export const useChatStore = create<ChatState>((set, get) => {
             type: 'image'
           }))
         }
+      },
+      onAssistantToolSteps({ messageId, toolSteps }: { messageId: string; toolSteps: MessageToolStep[] }) {
+        if (!isCurrent() || get().activeConversationId !== conversationId) return
+        updateMessageState(messageId, (message) => ({ ...message, toolSteps }))
       },
       onAssistantReasoningStart({ messageId }: { messageId: string }) {
         if (!isCurrent() || get().activeConversationId !== conversationId) return

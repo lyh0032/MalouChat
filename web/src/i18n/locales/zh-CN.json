@@ -1,4 +1,25 @@
 {
+  "execution": {
+    "title": "执行过程",
+    "activeTool": "正在执行 {{tool}}",
+    "toolCount": "{{value}} 次工具调用",
+    "milliseconds": "{{value}} 毫秒",
+    "seconds": "{{value}} 秒",
+    "status": {
+      "running": "进行中",
+      "succeeded": "完成",
+      "failed": "失败",
+      "cancelled": "已停止"
+    },
+    "tools": {
+      "webSearch": "联网搜索",
+      "drawImage": "生成图片",
+      "readFile": "读取文件",
+      "semanticSearch": "语义检索",
+      "userLocation": "获取位置",
+      "unknown": "工具调用"
+    }
+  },
   "ui": {
     "joinedTheTeamKnowledgeBase": "已加入团队知识库",
     "invitationDeclined": "已拒绝邀请",

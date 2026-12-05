@@ -1,7 +1,7 @@
 import { z } from 'zod/v3'
 
 import { env } from '../../config/env'
-import { getToolContext } from '../tool-context'
+import { getToolContext, toolFailure } from '../tool-context'
 import { createStructuredTool } from './createStructuredTool'
 
 type AmapRegeoResponse = {
@@ -58,7 +58,7 @@ async function reverseGeocodeWithAmap(
   signal?: AbortSignal
 ) {
   if (!env.AMAP_API_KEY) {
-    return '位置服务未配置：缺少 AMAP_API_KEY。'
+    return toolFailure('位置服务未配置：缺少 AMAP_API_KEY。')
   }
 
   const url = new URL(env.AMAP_REGEOCODE_URL)
@@ -71,19 +71,19 @@ async function reverseGeocodeWithAmap(
   const response = await fetch(url, { signal })
 
   if (!response.ok) {
-    return `位置服务暂时不可用：HTTP ${response.status}。`
+    return toolFailure(`位置服务暂时不可用：HTTP ${response.status}。`)
   }
 
   const payload = (await response.json()) as AmapRegeoResponse
 
   if (payload.status !== '1') {
-    return `位置解析失败：${payload.info || '高德逆地理编码未返回有效结果'}。`
+    return toolFailure(`位置解析失败：${payload.info || '高德逆地理编码未返回有效结果'}。`)
   }
 
   const component = payload.regeocode?.addressComponent
 
   if (!component) {
-    return '位置解析失败：高德逆地理编码未返回地址组件。'
+    return toolFailure('位置解析失败：高德逆地理编码未返回地址组件。')
   }
 
   const location = {
@@ -101,7 +101,7 @@ export const userLocationTool = createStructuredTool(
     const { requestClientTool, signal } = getToolContext()
 
     if (!requestClientTool) {
-      return '未获取到用户浏览器定位。请让用户授权定位，或让用户直接提供所在城市/区域。'
+      return toolFailure('未获取到用户浏览器定位。请让用户授权定位，或让用户直接提供所在城市/区域。')
     }
 
     let location: BrowserLocationResult | null = null
@@ -113,7 +113,7 @@ export const userLocationTool = createStructuredTool(
     }
 
     if (typeof location?.latitude !== 'number' || typeof location.longitude !== 'number') {
-      return '未获取到有效的用户浏览器定位。请让用户授权定位，或让用户直接提供所在城市/区域。'
+      return toolFailure('未获取到有效的用户浏览器定位。请让用户授权定位，或让用户直接提供所在城市/区域。')
     }
 
     signal?.throwIfAborted()

@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 
 import { prisma } from '../../lib/prisma'
 import { generateConversationTitle, streamAssistantReply } from '../../lib/ai'
+import type { ToolStepResult } from '../../lib/tool-context'
 import { analyzeImage } from '../../lib/vision'
 import { getPresignedUrl } from '../../utils/obs'
 import { serializeMessageForClient, type ClientMessage } from '../../utils/message-files'
@@ -40,10 +41,19 @@ type AssistantStatusPayload = {
   toolName?: string
 }
 
+type ToolStep = {
+  name: string
+  status: 'running' | ToolStepResult
+  startedAt: string
+  finishedAt?: string
+  reasoningOffset: number
+}
+
 type StreamMessageHandlers = {
   onUserMessage?: (payload: ClientMessage) => void
   onAssistantMessage?: (payload: ClientMessage) => void
   onAssistantStatus?: (payload: AssistantStatusPayload) => void
+  onAssistantToolSteps?: (payload: { messageId: string; toolSteps: ToolStep[] }) => void
   onAssistantReasoningStart?: (payload: { messageId: string }) => void
   onAssistantReasoningDelta?: (payload: { messageId: string; delta: string }) => void
   onAssistantReasoningDone?: (payload: { messageId: string; content: string }) => void
@@ -97,6 +107,7 @@ type StreamTask = {
   latestStatus: AssistantStatusPayload | null
   reasoningContent: string
   reasoningDone: boolean
+  toolSteps: ToolStep[]
   deepThinkingEnabled: boolean
   abortController: AbortController
   cancelRequested: boolean
@@ -104,6 +115,7 @@ type StreamTask = {
   resolveCompletion: () => void
   lastPersistedContent: string
   lastPersistedReasoningContent: string
+  lastPersistedToolSteps: ToolStep[]
   lastPersistedStatus: MessageStatus
   lastPersistedAt: number
   flushPromise: Promise<void>
@@ -254,12 +266,12 @@ function isAbortError(error: unknown) {
   return error instanceof Error && error.name === 'AbortError'
 }
 
-function cloneMessage(message: PrismaMessage): PrismaMessage {
-  return {
-    ...message,
-    createdAt: new Date(message.createdAt),
-    updatedAt: new Date(message.updatedAt)
-  }
+function serializeTaskMessage(task: StreamTask): ClientMessage {
+  return serializeMessageForClient({
+    ...task.assistantMessage,
+    reasoningContent: task.reasoningContent,
+    toolSteps: task.toolSteps
+  })
 }
 
 /** 向 task 所有 subscriber 广播事件 */
@@ -282,11 +294,7 @@ function subscribeToTask(
   task.subscribers.add(handlers)
 
   if (options?.replayAssistantMessage) {
-    handlers.onAssistantMessage?.(serializeMessageForClient(cloneMessage(task.assistantMessage)))
-
-    if (task.latestStatus && task.assistantMessage.status === MessageStatus.generating) {
-      handlers.onAssistantStatus?.(task.latestStatus)
-    }
+    handlers.onAssistantMessage?.(serializeTaskMessage(task))
 
     if (task.deepThinkingEnabled && task.reasoningContent) {
       handlers.onAssistantReasoningStart?.({ messageId: task.assistantMessage.id })
@@ -296,12 +304,11 @@ function subscribeToTask(
           messageId: task.assistantMessage.id,
           content: task.reasoningContent
         })
-      } else if (task.reasoningContent) {
-        handlers.onAssistantReasoningDelta?.({
-          messageId: task.assistantMessage.id,
-          delta: task.reasoningContent
-        })
       }
+    }
+
+    if (task.latestStatus && task.assistantMessage.status === MessageStatus.generating) {
+      handlers.onAssistantStatus?.(task.latestStatus)
     }
   }
 
@@ -356,10 +363,11 @@ async function waitForTaskSubscription(
 async function persistTaskMessage(task: StreamTask, force = false) {
   const contentChanged = task.assistantMessage.content !== task.lastPersistedContent
   const reasoningChanged = task.reasoningContent !== task.lastPersistedReasoningContent
+  const toolStepsChanged = task.toolSteps !== task.lastPersistedToolSteps
   const statusChanged = task.assistantMessage.status !== task.lastPersistedStatus
 
   if (!force) {
-    if (!contentChanged && !reasoningChanged && !statusChanged) {
+    if (!contentChanged && !reasoningChanged && !statusChanged && !toolStepsChanged) {
       return
     }
 
@@ -369,7 +377,8 @@ async function persistTaskMessage(task: StreamTask, force = false) {
     if (
       Date.now() - task.lastPersistedAt < STREAM_PERSIST_INTERVAL_MS &&
       charDiff + reasoningCharDiff < STREAM_PERSIST_MIN_CHARS &&
-      !statusChanged
+      !statusChanged &&
+      !toolStepsChanged
     ) {
       return
     }
@@ -389,6 +398,7 @@ async function persistTaskMessage(task: StreamTask, force = false) {
         type: task.messageType,
         deepThinkingEnabled: task.deepThinkingEnabled,
         reasoningContent: task.reasoningContent,
+        toolSteps: task.toolSteps,
         fileList: (task.assistantMessage as any).fileList ?? undefined
       }
     })
@@ -396,14 +406,26 @@ async function persistTaskMessage(task: StreamTask, force = false) {
     task.assistantMessage = persisted
     task.lastPersistedContent = persisted.content
     task.lastPersistedReasoningContent = task.reasoningContent
+    task.lastPersistedToolSteps = task.toolSteps
     task.lastPersistedStatus = persisted.status
     task.lastPersistedAt = Date.now()
     return
   }
 
-  task.flushPromise = task.flushPromise.then(async () => {
+  task.flushPromise = task.flushPromise.catch(() => {}).then(async () => {
     const contentToPersist = task.assistantMessage.content
     const statusToPersist = task.assistantMessage.status
+    const reasoningToPersist = task.reasoningContent
+    const toolStepsToPersist = task.toolSteps
+
+    if (statusToPersist !== MessageStatus.generating) return
+    if (
+      contentToPersist === task.lastPersistedContent &&
+      reasoningToPersist === task.lastPersistedReasoningContent &&
+      toolStepsToPersist === task.lastPersistedToolSteps
+    ) {
+      return
+    }
 
     await prisma.message.update({
       where: { id: task.assistantMessage.id },
@@ -411,17 +433,27 @@ async function persistTaskMessage(task: StreamTask, force = false) {
         content: contentToPersist,
         status: statusToPersist,
         deepThinkingEnabled: task.deepThinkingEnabled,
-        reasoningContent: task.reasoningContent
+        reasoningContent: reasoningToPersist,
+        toolSteps: toolStepsToPersist
       }
     })
 
     task.lastPersistedContent = contentToPersist
-    task.lastPersistedReasoningContent = task.reasoningContent
+    task.lastPersistedReasoningContent = reasoningToPersist
+    task.lastPersistedToolSteps = toolStepsToPersist
     task.lastPersistedStatus = statusToPersist
     task.lastPersistedAt = Date.now()
   })
 
   await task.flushPromise
+}
+
+function publishToolSteps(task: StreamTask) {
+  const payload = { messageId: task.assistantMessage.id, toolSteps: task.toolSteps }
+  broadcastToTask(task, (handlers) => handlers.onAssistantToolSteps?.(payload))
+  void persistTaskMessage(task).catch((error) => {
+    console.error('Failed to persist tool steps:', error)
+  })
 }
 
 /** 用户取消：持久化 → 广播 cancelled → 后台标题生成 */
@@ -442,7 +474,7 @@ async function finalizeTaskAsCancelled(task: StreamTask) {
 
   broadcastToTask(task, (handlers) => {
     handlers.onAssistantCancelled?.({
-      assistantMessage: serializeMessageForClient(cloneMessage(task.assistantMessage)),
+      assistantMessage: serializeTaskMessage(task),
       conversationId: task.assistantMessage.conversationId
     })
   })
@@ -472,7 +504,7 @@ async function finalizeTaskAsFailed(task: StreamTask, error: unknown) {
 
   broadcastToTask(task, (handlers) => {
     handlers.onAssistantFailed?.({
-      assistantMessage: serializeMessageForClient(cloneMessage(task.assistantMessage)),
+      assistantMessage: serializeTaskMessage(task),
       conversationId: task.assistantMessage.conversationId,
       message
     })
@@ -524,7 +556,7 @@ async function finalizeTaskAsCompleted(task: StreamTask) {
 
   broadcastToTask(task, (handlers) => {
     handlers.onAssistantDone?.({
-      assistantMessage: serializeMessageForClient(cloneMessage(task.assistantMessage)),
+      assistantMessage: serializeTaskMessage(task),
       conversationId: task.assistantMessage.conversationId
     })
   })
@@ -579,6 +611,26 @@ function startStreamTask(task: StreamTask) {
         speechStyle: task.speechStyle,
         deepThinkingEnabled: task.deepThinkingEnabled,
         signal: task.abortController.signal,
+        onToolStart(name) {
+          const index = task.toolSteps.length
+          const step: ToolStep = {
+            name,
+            status: 'running',
+            startedAt: new Date().toISOString(),
+            reasoningOffset: task.reasoningContent.length
+          }
+          task.toolSteps = [...task.toolSteps, step]
+          publishToolSteps(task)
+
+          return (status) => {
+            task.toolSteps = task.toolSteps.map((current, currentIndex) =>
+              currentIndex === index
+                ? { ...current, status, finishedAt: new Date().toISOString() }
+                : current
+            )
+            publishToolSteps(task)
+          }
+        },
         onStatusChange(payload) {
           if (task.cancelRequested) {
             return
@@ -594,6 +646,7 @@ function startStreamTask(task: StreamTask) {
             return
           }
 
+          task.reasoningDone = false
           task.latestStatus = {
             stage: 'thinking',
             text: '正在深度思考...'
@@ -731,6 +784,7 @@ function createStreamTask(params: {
   prepare?: (signal: AbortSignal) => Promise<StreamTaskPreparation>
 }) {
   let resolveCompletion: () => void = () => undefined
+  const toolSteps: ToolStep[] = []
 
   const task: StreamTask = {
     assistantMessage: params.assistantMessage,
@@ -749,6 +803,7 @@ function createStreamTask(params: {
     latestStatus: null,
     reasoningContent: '',
     reasoningDone: false,
+    toolSteps,
     deepThinkingEnabled: params.deepThinkingEnabled === true,
     abortController: new AbortController(),
     cancelRequested: false,
@@ -758,6 +813,7 @@ function createStreamTask(params: {
     resolveCompletion,
     lastPersistedContent: params.assistantMessage.content,
     lastPersistedReasoningContent: '',
+    lastPersistedToolSteps: toolSteps,
     lastPersistedStatus: params.assistantMessage.status,
     lastPersistedAt: Date.now(),
     flushPromise: Promise.resolve(),
@@ -876,11 +932,21 @@ async function getAssistantMessageOrThrow(
   return message
 }
 
-async function markOrphanGeneratingMessageAsFailed(messageId: string) {
+function finalizeOrphanToolSteps(steps: Prisma.JsonValue, status: 'failed' | 'cancelled') {
+  if (!Array.isArray(steps)) return []
+  return steps.map((step) =>
+    step && typeof step === 'object' && !Array.isArray(step) && step.status === 'running'
+      ? { ...step, status }
+      : step
+  )
+}
+
+async function markOrphanGeneratingMessageAsFailed(message: PrismaMessage) {
   return prisma.message.update({
-    where: { id: messageId },
+    where: { id: message.id },
     data: {
-      status: MessageStatus.failed
+      status: MessageStatus.failed,
+      toolSteps: finalizeOrphanToolSteps(message.toolSteps, 'failed')
     }
   })
 }
@@ -1234,7 +1300,7 @@ export async function subscribeMessageStream(
   }
 
   if (assistantMessage.status === MessageStatus.generating) {
-    assistantMessage = await markOrphanGeneratingMessageAsFailed(messageId)
+    assistantMessage = await markOrphanGeneratingMessageAsFailed(assistantMessage)
   }
 
   handlers.onAssistantMessage?.(serializeMessageForClient(assistantMessage))
@@ -1437,7 +1503,8 @@ export async function cancelMessageStream(
       const cancelledMessage = await prisma.message.update({
         where: { id: assistantMessage.id },
         data: {
-          status: MessageStatus.cancelled
+          status: MessageStatus.cancelled,
+          toolSteps: finalizeOrphanToolSteps(assistantMessage.toolSteps, 'cancelled')
         }
       })
 

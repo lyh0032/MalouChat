@@ -1,6 +1,6 @@
 import { z } from 'zod/v3'
 import { prisma } from '../prisma'
-import { getToolContext } from '../tool-context'
+import { getToolContext, toolFailure } from '../tool-context'
 import { createStructuredTool } from './createStructuredTool'
 
 const readFileSchema = z.object({
@@ -14,7 +14,7 @@ export const readFileTool = createStructuredTool(
     const { userId, conversationId } = getToolContext()
 
     if (!userId || !conversationId) {
-      return '当前工具缺少文件访问上下文，无法读取附件。'
+      return toolFailure('当前工具缺少文件访问上下文，无法读取附件。')
     }
 
     let file = null
@@ -35,11 +35,11 @@ export const readFileTool = createStructuredTool(
     }
 
     if (!file) {
-      return '未找到该文件，请使用正确的 fileId 参数重试。'
+      return toolFailure('未找到该文件，请使用正确的 fileId 参数重试。')
     }
 
     if (!file.textContent) {
-      return `文件 "${file.originalName}"（${file.mimeType}，${(file.size / 1024).toFixed(1)} KB）暂不支持文本解析。对于无法直接提取文本的文件（如 PDF、DOCX 等），暂时只能告知用户该文件类型暂不支持读取。`
+      return toolFailure(`文件 "${file.originalName}"（${file.mimeType}，${(file.size / 1024).toFixed(1)} KB）暂不支持文本解析。对于无法直接提取文本的文件（如 PDF、DOCX 等），暂时只能告知用户该文件类型暂不支持读取。`)
     }
 
     return `文件 "${file.originalName}" 的内容如下：\n${file.textContent}`

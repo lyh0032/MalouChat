@@ -11,7 +11,11 @@ export type ToolRuntimeContext = {
   conversationId?: string
   signal?: AbortSignal
   requestClientTool?: (toolName: string, params?: unknown) => Promise<unknown>
+  onToolStart?: (name: string) => (status: ToolStepResult) => void
+  onToolFailure?: () => void
 }
+
+export type ToolStepResult = 'succeeded' | 'failed' | 'cancelled'
 
 const toolContextStorage = new AsyncLocalStorage<ToolRuntimeContext>()
 
@@ -24,4 +28,9 @@ export function runWithToolContext<T>(
 
 export function getToolContext(): ToolRuntimeContext {
   return toolContextStorage.getStore() ?? {}
+}
+
+export function toolFailure(message: string): string {
+  getToolContext().onToolFailure?.()
+  return message
 }

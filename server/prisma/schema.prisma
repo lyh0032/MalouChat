@@ -240,6 +240,7 @@ model Message {
   content         String
   deepThinkingEnabled Boolean   @default(false)
   reasoningContent String       @default("")
+  toolSteps       Json          @default("[]")
   status          MessageStatus @default(completed)
   type            String        @default("text")
   fileList        Json?

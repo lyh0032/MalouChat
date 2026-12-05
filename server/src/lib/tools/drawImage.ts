@@ -3,7 +3,7 @@ import { putObject } from '../../utils/obs'
 import { z } from 'zod/v3'
 import { createStructuredTool } from './createStructuredTool'
 import { getDefaultModelConfig, getImageModelSettings } from '../model-registry'
-import { getToolContext } from '../tool-context'
+import { getToolContext, toolFailure } from '../tool-context'
 import { isAbortError, throwIfAborted } from '../../utils/abort'
 import {
   getFriendlyImageGenerationError,
@@ -230,7 +230,7 @@ export const drawImageTool = createStructuredTool(
         throw error
       }
 
-      return `图片生成失败：${getFriendlyImageGenerationError(error)}`
+      return toolFailure(`图片生成失败：${getFriendlyImageGenerationError(error)}`)
     }
   },
   {

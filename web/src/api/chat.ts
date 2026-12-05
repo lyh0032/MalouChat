@@ -8,6 +8,7 @@ import type {
   ConversationDetail,
   ConversationSummary,
   Message,
+  MessageToolStep,
   StreamAssistantStatus
 } from '../types/chat'
 import { ensureFetchResponseOk, fetchWithAuth, http } from './http'
@@ -18,6 +19,7 @@ type StreamMessageHandlers = {
   onUserMessage?: (message: Message) => void
   onAssistantMessage?: (message: Message) => void
   onAssistantStatus?: (status: StreamAssistantStatus) => void
+  onAssistantToolSteps?: (payload: { messageId: string; toolSteps: MessageToolStep[] }) => void
   onAssistantReasoningStart?: (payload: { messageId: string }) => void
   onAssistantReasoningDelta?: (payload: { messageId: string; delta: string }) => void
   onAssistantReasoningDone?: (payload: { messageId: string; content: string }) => void
@@ -69,6 +71,29 @@ function expectString(record: Record<string, unknown>, field: string, event: str
   return value
 }
 
+function parseToolSteps(value: unknown, event: string): MessageToolStep[] {
+  if (!Array.isArray(value)) throw invalidStreamPayload(event, 'toolSteps')
+
+  return value.map((value) => {
+    const step = expectRecord(value, event)
+    const status = expectString(step, 'status', event)
+    if (status !== 'running' && status !== 'succeeded' && status !== 'failed' && status !== 'cancelled') {
+      throw invalidStreamPayload(event, 'status')
+    }
+    const { reasoningOffset } = step
+    if (typeof reasoningOffset !== 'number' || !Number.isSafeInteger(reasoningOffset) || reasoningOffset < 0) {
+      throw invalidStreamPayload(event, 'reasoningOffset')
+    }
+    return {
+      name: expectString(step, 'name', event),
+      status,
+      startedAt: expectString(step, 'startedAt', event),
+      finishedAt: step.finishedAt === undefined ? undefined : expectString(step, 'finishedAt', event),
+      reasoningOffset
+    }
+  })
+}
+
 function parseMessagePayload(value: unknown, event: string): Message {
   const message = expectRecord(value, event)
   const role = expectString(message, 'role', event)
@@ -90,6 +115,10 @@ function parseMessagePayload(value: unknown, event: string): Message {
 
   if (!Array.isArray(message.fileList)) {
     throw invalidStreamPayload(event, 'fileList')
+  }
+
+  if (message.toolSteps !== undefined) {
+    message.toolSteps = parseToolSteps(message.toolSteps, event)
   }
 
   return message as unknown as Message
@@ -161,6 +190,15 @@ function applyStreamEvent(
 
   if (parsed.event === 'assistant-status' && parsed.data) {
     handlers.onAssistantStatus?.(parseStatusPayload(parsed.data, parsed.event))
+    return
+  }
+
+  if (parsed.event === 'assistant-tool-steps' && parsed.data) {
+    const payload = expectRecord(parsed.data, parsed.event)
+    handlers.onAssistantToolSteps?.({
+      messageId: expectString(payload, 'messageId', parsed.event),
+      toolSteps: parseToolSteps(payload.toolSteps, parsed.event)
+    })
     return
   }
 

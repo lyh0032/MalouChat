@@ -1,7 +1,7 @@
 import { z } from 'zod/v3'
 import { searchChunks } from '../../modules/files/rag.service'
 import { prisma } from '../prisma'
-import { getToolContext } from '../tool-context'
+import { getToolContext, toolFailure } from '../tool-context'
 import { createStructuredTool } from './createStructuredTool'
 
 const semanticSearchSchema = z.object({
@@ -15,7 +15,7 @@ export const semanticSearchTool = createStructuredTool(
     const { userId, conversationId } = getToolContext()
 
     if (!userId || !conversationId) {
-      return '当前工具缺少文件访问上下文，无法检索附件。'
+      return toolFailure('当前工具缺少文件访问上下文，无法检索附件。')
     }
 
     const file = await prisma.fileUpload.findFirst({
@@ -24,11 +24,11 @@ export const semanticSearchTool = createStructuredTool(
     })
 
     if (!file) {
-      return '未找到当前对话可访问的文件，请使用本轮附件列表中的 fileId。'
+      return toolFailure('未找到当前对话可访问的文件，请使用本轮附件列表中的 fileId。')
     }
 
     if (file.processingStatus !== 'completed') {
-      return `文件 "${file.originalName}" 的索引尚未完成（当前状态：${file.processingStatus}），暂时无法进行语义检索。`
+      return toolFailure(`文件 "${file.originalName}" 的索引尚未完成（当前状态：${file.processingStatus}），暂时无法进行语义检索。`)
     }
 
     const chunks = await searchChunks(fileId, query, 5)

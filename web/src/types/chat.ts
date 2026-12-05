@@ -27,6 +27,14 @@ export type CreateMessageInput = {
   timeZone?: string
 }
 
+export type MessageToolStep = {
+  name: string
+  status: 'running' | 'succeeded' | 'failed' | 'cancelled'
+  startedAt: string
+  finishedAt?: string
+  reasoningOffset: number
+}
+
 export type Message = {
   id: string
   conversationId: string
@@ -38,6 +46,7 @@ export type Message = {
   deepThinkingEnabled?: boolean
   reasoningContent?: string
   reasoningStatus?: 'thinking' | 'done'
+  toolSteps?: MessageToolStep[]
   createdAt: string
   updatedAt: string
 }

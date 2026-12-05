@@ -46,6 +46,7 @@ type GenerateAssistantReplyParams = {
   speechStyle?: string
   deepThinkingEnabled?: boolean
   requestClientTool?: ToolRuntimeContext['requestClientTool']
+  onToolStart?: ToolRuntimeContext['onToolStart']
   signal?: AbortSignal
 }
 
@@ -397,7 +398,7 @@ function finishReasoning(handlers: ReasoningStreamHandlers | undefined) {
     totalLength: handlers.content.length,
     hasReasoningContent: handlers.content.trim().length > 0
   })
-  handlers.onDone?.(handlers.content.trim())
+  handlers.onDone?.(handlers.content)
 }
 
 function markFinalContentStarted(
@@ -682,12 +683,15 @@ async function executeToolCalls(
 
     const toolCall = normalizedToolCalls[index]
     const currentTool = toolsByName.get(toolCall.name)
+    const finishStep = context.toolRuntimeContext?.onToolStart?.(currentTool?.name ?? 'unknown')
 
     if (!currentTool) {
+      finishStep?.('failed')
       throw new AppError(500, `未找到工具：${toolCall.name}`, 'MODEL_TOOL_NOT_FOUND')
     }
 
     if (!toolCall.id) {
+      finishStep?.('failed')
       throw new AppError(502, '模型返回的工具调用缺少 id', 'MODEL_TOOL_CALL_INVALID')
     }
 
@@ -698,6 +702,7 @@ async function executeToolCalls(
       )
 
       if (validationError) {
+        finishStep?.('failed')
         console.log(
           `[${context.source}] 跳过无效工具参数 ${index + 1}/${normalizedToolCalls.length}: ${toolCall.name}`,
           dayjs().format('HH:mm:ss'),
@@ -719,8 +724,15 @@ async function executeToolCalls(
         dayjs().format('HH:mm:ss'),
         toolCall.args
       )
+      let toolFailed = false
+      const invocationContext: ToolRuntimeContext = {
+        ...context.toolRuntimeContext,
+        onToolFailure() {
+          toolFailed = true
+        }
+      }
       const result = await waitForPromiseWithAbort(
-        runWithToolContext(context.toolRuntimeContext, () =>
+        runWithToolContext(invocationContext, () =>
           currentTool.invoke(
             toolCall.args ?? {},
             context.toolRuntimeContext?.signal
@@ -744,11 +756,14 @@ async function executeToolCalls(
           status: 'success'
         })
       )
+      finishStep?.(toolFailed ? 'failed' : 'succeeded')
     } catch (error) {
       if (isAbortError(error) || context.toolRuntimeContext?.signal?.aborted) {
+        finishStep?.('cancelled')
         throw error
       }
 
+      finishStep?.('failed')
       toolMessages.push(
         new ToolMessage({
           tool_call_id: toolCall.id,
@@ -943,13 +958,15 @@ export async function* streamAssistantReply({
   speechStyle,
   deepThinkingEnabled,
   requestClientTool,
+  onToolStart,
   signal
 }: GenerateAssistantReplyParams): AsyncGenerator<string, string, void> {
   const toolRuntimeContext: ToolRuntimeContext = {
     userId,
     conversationId,
     signal,
-    requestClientTool
+    requestClientTool,
+    onToolStart
   }
 
   let fullText = ''

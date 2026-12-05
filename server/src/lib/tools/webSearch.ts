@@ -2,7 +2,7 @@ import { z } from 'zod/v3'
 import { MyMcpClient, extractMcpToolText } from '../mcp'
 import { env } from '../../config/env'
 import { createStructuredTool } from './createStructuredTool'
-import { getToolContext } from '../tool-context'
+import { getToolContext, toolFailure } from '../tool-context'
 import { isAbortError, throwIfAborted } from '../../utils/abort'
 
 const webSearchToolInputSchema = z.object({
@@ -45,7 +45,7 @@ export const webSearchTool = createStructuredTool(
       // 提取文本结果
       const resultText = extractMcpToolText(res)
 
-      return resultText
+      return res.isError ? toolFailure(resultText) : resultText
     } catch (error) {
       if (isAbortError(error) || signal?.aborted) {
         throw error
@@ -53,7 +53,7 @@ export const webSearchTool = createStructuredTool(
 
       console.error('❌ 搜索工具执行出错:', error)
 
-      return `联网搜索服务暂时不可用。错误详情: ${error instanceof Error ? error.message : '未知错误'}`
+      return toolFailure(`联网搜索服务暂时不可用。错误详情: ${error instanceof Error ? error.message : '未知错误'}`)
     }
   },
   {

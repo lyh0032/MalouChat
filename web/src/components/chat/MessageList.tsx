@@ -16,7 +16,7 @@ import {
   ToolOutlined
 } from '@ant-design/icons'
 
-import type { Message, MessageFile, StreamAssistantStatus } from '../../types/chat'
+import type { Message, MessageFile, MessageToolStep, StreamAssistantStatus } from '../../types/chat'
 import {
   extractMarkdownImages,
   markdownToPlainText,
@@ -34,6 +34,95 @@ import {
 } from '../../stores/prompt-suggestions'
 
 import './MessageList.css'
+
+const toolNameKeys: Record<string, string> = {
+  webSearchTool: 'execution.tools.webSearch',
+  drawImageTool: 'execution.tools.drawImage',
+  readFileTool: 'execution.tools.readFile',
+  semanticSearchTool: 'execution.tools.semanticSearch',
+  getUserLocationTool: 'execution.tools.userLocation'
+}
+
+function toolName(name: string) {
+  return t(toolNameKeys[name] ?? 'execution.tools.unknown')
+}
+
+function toolDuration(step: MessageToolStep) {
+  if (!step.finishedAt) return null
+  const elapsed = Math.max(0, Date.parse(step.finishedAt) - Date.parse(step.startedAt))
+  if (elapsed < 1000) return t('execution.milliseconds', { value: elapsed })
+  const seconds = new Intl.NumberFormat(getUiLanguage(), { maximumFractionDigits: 1 })
+  return t('execution.seconds', { value: seconds.format(elapsed / 1000) })
+}
+
+function MessageExecution({ message }: { message: Message }) {
+  const steps = message.toolSteps ?? []
+  const reasoning = message.reasoningContent ?? ''
+  const isThinking = message.status === 'generating' && message.reasoningStatus === 'thinking'
+  if (!steps.length && (!message.deepThinkingEnabled || (!reasoning.trim() && !isThinking))) {
+    return null
+  }
+
+  const runningTool = steps.find((step) => step.status === 'running')
+  const lastOffset = steps.at(-1)?.reasoningOffset ?? 0
+  const remainingReasoning = reasoning.slice(lastOffset).trim()
+
+  return (
+    <details className="message-reasoning" open={isThinking}>
+      <summary>
+        {steps.length
+          ? t('execution.title')
+          : t(isThinking ? 'ui.thinkingDeeply' : 'ui.thinkingComplete')}
+        {steps.length ? (
+          <span className="message-execution-summary">
+            {runningTool
+              ? t('execution.activeTool', { tool: toolName(runningTool.name) })
+              : t('execution.toolCount', { value: steps.length })}
+          </span>
+        ) : null}
+      </summary>
+      {steps.length ? (
+        <ol className="message-execution-steps" role="list">
+          {steps.map((step, index) => {
+            const previousOffset = steps[index - 1]?.reasoningOffset ?? 0
+            const reasoningBeforeTool = reasoning.slice(previousOffset, step.reasoningOffset).trim()
+            const duration = toolDuration(step)
+            return (
+              <Fragment key={index}>
+                {reasoningBeforeTool ? (
+                  <li>
+                    <p>{reasoningBeforeTool}</p>
+                  </li>
+                ) : null}
+                <li className="message-execution-tool">
+                  <ToolOutlined aria-hidden />
+                  <span>{toolName(step.name)}</span>
+                  <span className="message-execution-status">
+                    {t(`execution.status.${step.status}`)}
+                    {duration ? <> · {duration}</> : null}
+                  </span>
+                </li>
+              </Fragment>
+            )
+          })}
+          {remainingReasoning ? (
+            <li>
+              <p>{remainingReasoning}</p>
+            </li>
+          ) : null}
+        </ol>
+      ) : remainingReasoning ? (
+        <p>{remainingReasoning}</p>
+      ) : null}
+      {isThinking && !remainingReasoning ? (
+        <span>
+          <ThinkingOrb size={18} />
+          {t('ui.analyzing')}
+        </span>
+      ) : null}
+    </details>
+  )
+}
 
 function download(href: string, filename: string) {
   const anchor = document.createElement('a')
@@ -391,24 +480,7 @@ export default function MessageList(props: Props) {
                 )}
                 <time>{new Date(item.createdAt).toLocaleString(getUiLanguage())}</time>
               </header>
-              {item.deepThinkingEnabled &&
-              (item.reasoningContent || item.reasoningStatus === 'thinking') ? (
-                <details className="message-reasoning" open={item.reasoningStatus === 'thinking'}>
-                  <summary>
-                    {item.reasoningStatus === 'thinking'
-                      ? t('ui.thinkingDeeply')
-                      : t('ui.thinkingComplete')}
-                  </summary>
-                  {item.reasoningContent ? (
-                    <p>{item.reasoningContent}</p>
-                  ) : (
-                    <span>
-                      <ThinkingOrb size={18} />
-                      {t('ui.analyzing')}
-                    </span>
-                  )}
-                </details>
-              ) : null}
+              {item.role === 'assistant' ? <MessageExecution message={item} /> : null}
               {item.fileList.some((file) => file.kind !== 'image') ? (
                 <div className="message-attachments">
                   {item.fileList

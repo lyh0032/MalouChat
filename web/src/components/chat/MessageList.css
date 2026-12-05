@@ -301,6 +301,30 @@
 .message-reasoning p {
   margin: 8px 0 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.message-execution-summary {
+  margin-inline-start: 8px;
+  font-weight: 400;
+}
+.message-execution-steps {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.message-execution-steps p {
+  margin: 0;
+}
+.message-execution-tool {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 7px;
+}
+.message-execution-status {
+  margin-inline-start: auto;
 }
 .message-reasoning > span,
 .message-thinking {

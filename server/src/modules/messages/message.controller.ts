@@ -53,6 +53,9 @@ function buildStreamHandlers(res: Response) {
     onAssistantStatus(payload: unknown) {
       safeWriteSseEvent(res, 'assistant-status', payload)
     },
+    onAssistantToolSteps(payload: unknown) {
+      safeWriteSseEvent(res, 'assistant-tool-steps', payload)
+    },
     onAssistantReasoningStart(payload: unknown) {
       safeWriteSseEvent(res, 'assistant-reasoning-start', payload)
     },

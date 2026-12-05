@@ -1,4 +1,25 @@
 {
+  "execution": {
+    "title": "Execution details",
+    "activeTool": "Running {{tool}}",
+    "toolCount": "Tool calls · {{value}}",
+    "milliseconds": "{{value}} ms",
+    "seconds": "{{value}} s",
+    "status": {
+      "running": "Running",
+      "succeeded": "Completed",
+      "failed": "Failed",
+      "cancelled": "Stopped"
+    },
+    "tools": {
+      "webSearch": "Web search",
+      "drawImage": "Image generation",
+      "readFile": "File reading",
+      "semanticSearch": "Semantic search",
+      "userLocation": "Location lookup",
+      "unknown": "Tool call"
+    }
+  },
   "ui": {
     "joinedTheTeamKnowledgeBase": "Joined the team knowledge base",
     "invitationDeclined": "Invitation declined",

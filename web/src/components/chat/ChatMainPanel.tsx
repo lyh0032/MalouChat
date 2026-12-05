@@ -70,8 +70,9 @@ export default function ChatMainPanel(props: Props) {
     [props.routeKey]
   )
 
-  const messageSignature = props.messages.length
-    ? `${props.messages.length}:${props.messages.at(-1)?.id}:${props.messages.at(-1)?.content.length}:${props.messages.at(-1)?.reasoningContent?.length ?? 0}`
+  const latestMessage = props.messages.at(-1)
+  const messageSignature = latestMessage
+    ? `${props.messages.length}:${latestMessage.id}:${latestMessage.content.length}:${latestMessage.reasoningContent?.length ?? 0}:${latestMessage.toolSteps?.length ?? 0}`
     : '0'
   const projectHomeVisible = Boolean(
     props.activeProject && !props.activeConversation && props.messages.length === 0
