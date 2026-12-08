@@ -1,6 +1,7 @@
 import { env } from './config/env'
 import app from './app'
 import os from 'os'
+import { startAnalyticsCleanup } from './modules/analytics/analytics.service'
 import { startCleanupScheduler } from './modules/files/cleanup.service'
 
 const port = env.PORT
@@ -24,4 +25,5 @@ app.listen(port, '0.0.0.0', () => {
   const localIp = getLocalIP()
   console.log(`Server running at http://localhost:${port} & http://${localIp}:${port}`)
   startCleanupScheduler()
+  startAnalyticsCleanup()
 })

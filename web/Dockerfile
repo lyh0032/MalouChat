@@ -9,6 +9,7 @@ RUN yarn build:app
 
 FROM nginx:alpine
 COPY --from=builder /app/dist /usr/share/nginx/html
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ENV ANALYTICS_PROXY_SECRET="" ANALYTICS_TRUST_EDGE="direct"
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

@@ -313,3 +313,29 @@ enum AiModelType {
   speech
   image
 }
+
+enum AnalyticsEventType {
+  auth_page_view
+  architecture_page_view
+  guest_login_success
+}
+
+model AnalyticsEvent {
+  id             String             @id @default(uuid())
+  event          AnalyticsEventType
+  visitorId      String?
+  userId         String?
+  ip             String?            @db.Inet
+  deviceType     String
+  os             String?
+  osVersion      String?
+  browser        String?
+  browserVersion String?
+  path           String?
+  metadata       Json?
+  createdAt      DateTime           @default(now())
+
+  @@index([event, createdAt])
+  @@index([visitorId, createdAt])
+  @@index([createdAt])
+}

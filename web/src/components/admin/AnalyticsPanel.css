@@ -1,0 +1,13 @@
+.analytics-panel { display: grid; gap: 12px; min-width: 0; }
+.analytics-panel .section-heading { margin-bottom: 0; }
+.analytics-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.analytics-filters .ant-select { min-width: 140px; }
+.analytics-muted { color: var(--text-secondary); font-size: 12px; }
+.analytics-trend { display: block; width: 100%; max-height: 320px; }
+.analytics-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; }
+.analytics-legend span { display: flex; gap: 5px; align-items: center; }
+.analytics-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.analytics-distribution-row { display: grid; grid-template-columns: minmax(70px, 105px) 1fr auto; gap: 8px; align-items: center; margin: 10px 0; font-size: 12px; }
+.analytics-bar { height: 9px; border-radius: 9px; overflow: hidden; background: var(--bg-hover); }
+.analytics-bar > div { height: 100%; border-radius: inherit; }
+.analytics-panel .ant-card { min-width: 0; }

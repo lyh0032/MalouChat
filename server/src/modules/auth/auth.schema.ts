@@ -23,7 +23,8 @@ export const loginBodySchema = z.object({
 
 export const guestLoginBodySchema = z.object({
   language: languageSchema.optional(),
-  guestKey: z.string().trim().min(32).max(256).optional()
+  guestKey: z.string().trim().min(32).max(256).optional(),
+  visitorId: z.string().uuid().optional()
 })
 
 export type RegisterBody = z.infer<typeof registerBodySchema>

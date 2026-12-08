@@ -1,3 +1,4 @@
+import { getAnalyticsVisitorId } from '../utils/analytics'
 import type { ApiResponse } from '../types/api'
 import type { AuthPayload, GuestAuthPayload, LoginInput, RegisterInput, User } from '../types/auth'
 import { hashPassword } from '../utils/hash'
@@ -32,6 +33,7 @@ export async function login(input: LoginInput): Promise<AuthPayload> {
 export async function loginAsGuest(guestKey?: string): Promise<GuestAuthPayload> {
   const response = await http.post<ApiResponse<GuestAuthPayload>>('/auth/guest', {
     guestKey,
+    visitorId: getAnalyticsVisitorId(),
     language: getUiLanguage()
   })
   return response.data.data

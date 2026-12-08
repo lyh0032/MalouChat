@@ -15,7 +15,10 @@ import { adminModelRouter } from './admin-models/admin-model.routes'
 import { audioRouter } from './audio/audio.routes'
 import { conversationDraftRouter } from './conversation-drafts/conversation-draft.routes'
 
+import { analyticsRouter } from './analytics/analytics.routes'
+
 const apiRouter = Router()
+apiRouter.use('/analytics', analyticsRouter)
 
 apiRouter.use('/auth', authRouter)
 apiRouter.use('/audio', audioRouter)

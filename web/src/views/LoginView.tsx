@@ -1,3 +1,4 @@
+import { usePageAnalytics } from '../utils/analytics'
 import { useTranslation } from 'react-i18next'
 import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
@@ -34,6 +35,7 @@ type RequestError = Error & {
 }
 
 export default function LoginView() {
+  usePageAnalytics('auth_page_view')
   const authModeOptions = [
     { value: 'login', label: t('ui.signIn') },
     { value: 'register', label: t('ui.register') }
@@ -252,6 +254,7 @@ export default function LoginView() {
             </Form>
           </Card>
 
+          <p style={{fontSize:12,color:'var(--text-secondary)',textAlign:'center',maxWidth:440}}>{t('analytics.notice')}</p>
           <Link className="auth-architecture-entry" to="/architecture">
             <span className="auth-architecture-entry-dot" />
             <span>{t('ui.exploreTheProductAndArchitecture')}</span>

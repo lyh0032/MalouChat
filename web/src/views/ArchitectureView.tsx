@@ -1,3 +1,4 @@
+import { usePageAnalytics } from '../utils/analytics'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Button, Slider } from 'antd'
 import {
@@ -55,6 +56,7 @@ function edgeStroke(edge: ArchitectureEdge) {
 }
 
 export default function ArchitectureView() {
+  usePageAnalytics('architecture_page_view')
   const navigate = useNavigate()
   const containerRef = useRef<HTMLDivElement>(null)
   const graphRef = useRef<Graph | null>(null)
@@ -276,6 +278,7 @@ export default function ArchitectureView() {
           </div>
         </div>
         <p className="architecture-description">{graphData.description}</p>
+        <p className="architecture-description" style={{fontSize:12}}>本站记录访问时间、IP、设备与匿名浏览器标识用于访问统计，保留 90 天。</p>
         <div className="architecture-layer-switch">
           {graphData.layers.map((item) => (
             <button

@@ -24,6 +24,7 @@ import {
   reorderAdminChatModels,
   updateAdminModel
 } from '../api/admin-model'
+import AnalyticsPanel from '../components/admin/AnalyticsPanel'
 import AdminModelModal from '../components/admin/AdminModelModal'
 import ManagementSidebar from '../components/management/ManagementSidebar'
 import ManagementSidebarToggle from '../components/management/ManagementSidebarToggle'
@@ -312,6 +313,9 @@ export default function AdminView() {
           <small>{t('ui.separateConfigurationForEachCapability')}</small>
         </span>
       </a>
+      <a className="management-sidebar-nav-item" href="#analytics" onClick={() => { if (isMobile) setSidebarOpen(false) }}>
+        <span className="admin-nav-number">03</span><span><strong>{t('analytics.title')}</strong><small>{t('analytics.description')}</small></span>
+      </a>
     </>
   )
 
@@ -321,7 +325,7 @@ export default function AdminView() {
         isMobile={isMobile}
         isOpen={isSidebarOpen}
         activeItem="admin"
-        summaryTitle={t('ui.modelManagement')}
+        summaryTitle={t('analytics.adminTitle')}
         summaryText={t('ui.chatModelsAndSpecializedAiCapabilities')}
         icon={<ToolOutlined />}
         stats={sidebarNav}
@@ -338,7 +342,7 @@ export default function AdminView() {
                 onClick={() => setSidebarOpen(true)}
               />
             ) : null}
-            <h2>{t('ui.modelManagement')}</h2>
+            <h2>{t('analytics.adminTitle')}</h2>
           </div>
         </header>
 
@@ -475,6 +479,7 @@ export default function AdminView() {
                 })}
               </div>
             </section>
+            <AnalyticsPanel />
           </div>
         </Spin>
       </main>

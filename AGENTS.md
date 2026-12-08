@@ -1885,3 +1885,12 @@ POST /api/knowledge-bases/:id/invitations
 
 - 不要手改生成产物，除非这次改动就是要调整生成结果本身。
 - 尽量保持在现有的 `server/web` 边界内改动，功能通常只属于其中一个应用。
+
+## 访问统计 / Analytics
+
+- `server/src/modules/analytics/` — 独立访问统计模块；公开 `POST /api/analytics/events` 只允许登录/注册页与架构页访问事件（UUID 去重、事件与路径匹配校验、限流）；`GET /api/analytics/admin` 必须同时通过 JWT 和管理员权限校验。访客登录成功由 `auth.controller.ts` 后端记录，区分创建及恢复，Refresh Token 自动刷新不计入访客登录。
+- `server/prisma/schema.prisma` → `AnalyticsEvent`，迁移 `20261207000000_add_analytics`；数据保留 90 天，服务启动及每日清理。仅保存设备类型、系统/浏览器及推断版本、IP、匿名随机浏览器 UUID、可空账号 ID、页面、事件时间和必要元数据；不保存原始 UA、Token、访客恢复密钥或用户输入。匿名浏览器标识与认证恢复密钥完全独立。时间按 UTC 保存，后台按北京时间自然日聚合。
+- `web/src/utils/analytics.ts` — 页面访问 hook 防止 React StrictMode 重复上报，登录/注册和架构页面挂载后上报；静默失败，不触发 HTTP 登录刷新或提示。访客登录 API 携带匿名浏览器 ID 关联访问事件，后端自行获取 IP 和时间。
+- `web/src/components/admin/AnalyticsPanel.tsx` — 复用后台管理侧栏及管理员路由，提供时间范围、三类事件计数/独立浏览器或账号数、趋势图、设备/系统分布及服务端分页明细表；明细支持事件、设备、IP（精确匹配）、匿名 ID、账号 ID、系统和浏览器筛选。当前采用轻量 SVG/CSS 图表和有限 UA 识别，不确定值显示未知，无新增包；待依赖下载恢复后可独立替换为 ECharts 和维护中的 UA 解析库。
+- Railway 前端 Nginx 使用模板（`web/nginx.conf` → `/etc/nginx/templates/default.conf.template`），保留原有公开后端域名代理。Railway 公网入口重写 X-Real-IP/X-Forwarded-For，不能直接用后端收到的代理地址作为浏览器 IP。部署时为 web/server 设置相同的随机十六进制 `ANALYTICS_PROXY_SECRET`（建议 32 字节随机值），web 额外设 `ANALYTICS_TRUST_EDGE=railway`，仅在确定所有公网访问都经过 Railway HTTP 入口时启用。Nginx 覆盖自定义 IP/认证头，后端验证共享密钥后才采信；未配置时代理请求 IP 留空，避免误记或信任用户伪造的请求头。开发环境直连使用 socket 地址。不要把共享密钥放到 VITE_*、前端 bundle 或提交到 git；生产真实 IP 需部署后实测。
+- 部署前先运行两端 build，再执行数据库迁移；新增表不会替代已有功能数据。验证：`cd server && yarn build` 后运行 `node --test dist/modules/analytics/analytics.test.js`，前端运行 `yarn build`，项目根目录运行 `node --test scripts/i18n.test.cjs`。

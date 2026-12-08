@@ -1,3 +1,4 @@
+import { recordAnalytics } from '../analytics/analytics.service'
 import type { Request, Response } from 'express'
 
 import {
@@ -38,7 +39,9 @@ export async function loginController(req: Request, res: Response) {
 
 export async function guestLoginController(req: Request, res: Response) {
   const data = await guestLogin(req.body)
-  sendAuthSession(res, data, '访客登录成功')
+  const { guestCreated, ...session } = data
+  sendAuthSession(res, session, '访客登录成功')
+  void recordAnalytics(req, { event: 'guest_login_success', userId: data.user.id, visitorId: req.body.visitorId, metadata: { guestCreated } })
 }
 
 export async function refreshController(req: Request, res: Response) {

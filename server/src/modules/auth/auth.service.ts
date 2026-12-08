@@ -196,7 +196,8 @@ export async function guestLogin(data: GuestLoginBody) {
       return {
         ...issueTokenPair(existingGuest.id),
         user: toPublicUser(existingGuest),
-        guestKey: suppliedGuestKey
+        guestKey: suppliedGuestKey,
+        guestCreated: false
       }
     }
   }
@@ -206,7 +207,8 @@ export async function guestLogin(data: GuestLoginBody) {
   return {
     ...issueTokenPair(user.id),
     user: toPublicUser(user),
-    guestKey
+    guestKey,
+    guestCreated: true
   }
 }
 
